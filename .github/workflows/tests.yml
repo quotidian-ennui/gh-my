@@ -20,6 +20,9 @@ on:
 
 permissions: {}
 
+env:
+  TRY_DOCKER_CACHE: false
+
 jobs:
   run-tests:
     timeout-minutes: 5
@@ -56,6 +59,7 @@ jobs:
 
       - name: Build BATS image
         id: docker_build
+        if: env.TRY_DOCKER_CACHE == 'true'
         uses: quotidian-ennui/actions-olio/docker-image-builder@594c530bff74c556df0d55685dcce778c11b75c7 # v1.3.9
         with:
           registry_push: false
@@ -67,7 +71,7 @@ jobs:
 
       - name: Run Tests
         env:
-          DOCKER_TAGS: ${{ steps.docker_build.outputs.image_tags }}
+          DOCKER_TAGS: ${{ env.TRY_DOCKER_CACHE == 'true' && steps.docker_build.outputs.image_tags || 'gh-my-bats:latest' }}
         run: |
           test_image=$(echo "$DOCKER_TAGS" | head -n 1 | cut -d' ' -f1)
           mkdir -p build/reports
@@ -95,7 +99,7 @@ jobs:
         if: success() || failure()
         continue-on-error: true
         env:
-          DOCKER_TAGS: ${{ steps.docker_build.outputs.image_tags }}
+          DOCKER_TAGS: ${{ env.TRY_DOCKER_CACHE == 'true' && steps.docker_build.outputs.image_tags || 'gh-my-bats:latest' }}
         run: |
           mapfile -t image_tags <<< "$DOCKER_TAGS"
           for image in "${image_tags[@]}"; do
