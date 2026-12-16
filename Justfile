@@ -12,17 +12,15 @@ lint: fmt shellcheck
 
 [doc("Run all the checks")]
 [group("dev")]
-check: test duplicates
+check: test
 
 [doc("Run unit tests")]
 [group("dev")]
-@test:
-    test/test.sh
-
-[doc("Check duplicate sourced test functions")]
-[group("dev")]
-@duplicates:
-    test/check-duplicates.sh
+[script]
+test suite="test":
+    readonly SUITE="{{ suite }}"
+    mkdir -p build/reports
+    "{{ justfile_directory() }}/test/run.sh" --formatter tap --report-formatter junit --output build/reports "$SUITE"
 
 [doc("Run shellcheck")]
 [group("housekeeping")]
@@ -30,6 +28,7 @@ check: test duplicates
     shellcheck gh-my
     shellcheck includes/query_*
     shellcheck includes/helper_*
+    shellcheck -s bash test/*.bats
     shellcheck test/*.sh
 
 [doc("Run shfmt")]
@@ -40,8 +39,18 @@ fmt:
     for file in "{{ justfile_directory() }}"/includes/*; do
       shfmt -i 2 -w "$file"
     done
+    for file in "{{ justfile_directory() }}"/test/*.bats; do
+      shfmt -i 2 -ln bats -w "$file"
+    done
     for file in "{{ justfile_directory() }}"/test/*.sh; do
       shfmt -i 2 -w "$file"
     done
 
 alias format := fmt
+
+[doc("Cleanup")]
+[group("housekeeping")]
+clean:
+    rm -rf ./build
+    -docker rmi gh-my-bats:latest
+    -docker image prune -f

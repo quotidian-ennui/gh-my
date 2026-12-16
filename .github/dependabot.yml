@@ -21,3 +21,15 @@ updates:
         patterns:
           - "quotidian-ennui/workflows-olio/*"
           - "quotidian-ennui/actions-olio/*"
+
+  - package-ecosystem: "docker"
+    directory: "/test"
+    commit-message:
+      prefix: "test(bats): "
+    open-pull-requests-limit: 5
+    schedule:
+      interval: "cron"
+      cronjob: "13 05 * * *"
+    rebase-strategy: disabled
+    cooldown:
+      default-days: 3

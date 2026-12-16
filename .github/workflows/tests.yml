@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - .github/workflows/tests.yml
       - gh-my
       - includes/*
       - test/*
@@ -12,17 +13,25 @@ on:
     branches:
       - main
     paths:
+      - .github/workflows/tests.yml
       - gh-my
       - includes/*
       - test/*
 
 permissions: {}
 
+env:
+  TRY_DOCKER_CACHE: false
+
 jobs:
   run-tests:
-    timeout-minutes: 2
+    timeout-minutes: 5
     name: Run Tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
     steps:
       - name: Harden Runner
         id: harden-runner
@@ -33,6 +42,13 @@ jobs:
           allowed-endpoints: >
             api.github.com:443
             github.com:443
+            ghcr.io:443
+            dl-cdn.alpinelinux.org:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
+            registry-1.docker.io:443
             release-assets.githubusercontent.com:443
 
       - name: Checkout repository
@@ -41,36 +57,52 @@ jobs:
         with:
           persist-credentials: false
 
-      - id: run-helper-tests
-        name: Run helper function tests
-        shell: bash
-        run: |
-          bash test/test.sh
-
-  duplicate-check:
-    timeout-minutes: 2
-    name: Duplicate Function Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Harden Runner
-        id: harden-runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - name: Build BATS image
+        id: docker_build
+        if: env.TRY_DOCKER_CACHE == 'true'
+        uses: quotidian-ennui/actions-olio/docker-image-builder@594c530bff74c556df0d55685dcce778c11b75c7 # v1.3.9
         with:
-          disable-sudo: true
-          egress-policy: block
-          allowed-endpoints: >
-            api.github.com:443
-            github.com:443
-            release-assets.githubusercontent.com:443
+          registry_push: false
+          load_locally: true
+          dockerfile: test/Dockerfile
+          dockerhub_image_name: ${{ github.repository_owner }}/gh-my-bats
+          context: test
+          caching: local
 
-      - name: Checkout repository
-        id: checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - id: check-duplicates
-        name: Check duplicate sourced functions
-        shell: bash
+      - name: Run Tests
+        env:
+          DOCKER_TAGS: ${{ env.TRY_DOCKER_CACHE == 'true' && steps.docker_build.outputs.image_tags || 'gh-my-bats:latest' }}
         run: |
-          bash test/check-duplicates.sh
+          test_image=$(echo "$DOCKER_TAGS" | head -n 1 | cut -d' ' -f1)
+          mkdir -p build/reports
+          BATS_IMAGE="$test_image" test/run.sh --formatter tap --report-formatter junit --output build/reports test
+
+      - name: Publish test report
+        id: report
+        if: success() || failure()
+        uses: mikepenz/action-junit-report@v6.7.1
+        with:
+          report_paths: "**/build/reports/*.xml"
+          token: ${{ github.token }}
+          group_reports: true
+          include_passed: true
+          include_skipped: true
+          include_time_in_summary: true
+          check_retries: true
+          comment: ${{ github.event_name == 'pull_request' }}
+          updateComment: true
+          failed_summary: true
+          check_name: BATS Test report
+
+      - name: Cleanup
+        id: cleanup
+        if: success() || failure()
+        continue-on-error: true
+        env:
+          DOCKER_TAGS: ${{ env.TRY_DOCKER_CACHE == 'true' && steps.docker_build.outputs.image_tags || 'gh-my-bats:latest' }}
+        run: |
+          mapfile -t image_tags <<< "$DOCKER_TAGS"
+          for image in "${image_tags[@]}"; do
+            echo "Deleting $image"
+            docker rmi "$image" || true
+          done
