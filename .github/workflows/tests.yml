@@ -54,10 +54,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Build BATS image
+        id: docker_build
+        uses: quotidian-ennui/actions-olio/docker-image-builder@594c530bff74c556df0d55685dcce778c11b75c7 # v1.3.9
+        with:
+          registry_push: false
+          load_locally: true
+          dockerfile: test/Dockerfile
+          dockerhub_image_name: ${{ github.repository_owner }}/gh-my-bats
+          context: test
+          caching: local
+
       - name: Run Tests
+        env:
+          DOCKER_TAGS: ${{ steps.docker_build.outputs.image_tags }}
         run: |
+          test_image=$(echo "$DOCKER_TAGS" | head -n 1 | cut -d' ' -f1)
           mkdir -p build/reports
-          test/run.sh --formatter tap --report-formatter junit --output build/reports test
+          BATS_IMAGE="$test_image" test/run.sh --formatter tap --report-formatter junit --output build/reports test
 
       - name: Publish test report
         id: report
@@ -75,3 +89,16 @@ jobs:
           updateComment: true
           failed_summary: true
           check_name: BATS Test report
+
+      - name: Cleanup
+        id: cleanup
+        if: success() || failure()
+        continue-on-error: true
+        env:
+          DOCKER_TAGS: ${{ steps.docker_build.outputs.image_tags }}
+        run: |
+          mapfile -t image_tags <<< "$DOCKER_TAGS"
+          for image in "${image_tags[@]}"; do
+            echo "Deleting $image"
+            docker rmi "$image" || true
+          done

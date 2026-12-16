@@ -2,7 +2,7 @@
 set -eo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-BATS_IMAGE="gh-my-bats:latest"
+BATS_IMAGE="${BATS_IMAGE:-"gh-my-bats:latest"}"
 
 if docker image inspect "$BATS_IMAGE" >/dev/null 2>&1; then
   echo ">> Re-use $BATS_IMAGE"
