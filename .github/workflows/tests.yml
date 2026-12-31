@@ -60,7 +60,7 @@ jobs:
       - name: Build BATS image
         id: docker_build
         if: env.TRY_DOCKER_CACHE == 'true'
-        uses: quotidian-ennui/actions-olio/docker-image-builder@594c530bff74c556df0d55685dcce778c11b75c7 # v1.3.9
+        uses: quotidian-ennui/actions-olio/docker-image-builder@d70bff7ef91b833feb8d2d760fb39bf4629e6d12 # v1.3.10
         with:
           registry_push: false
           load_locally: true
